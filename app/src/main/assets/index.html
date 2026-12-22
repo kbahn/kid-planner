@@ -366,9 +366,10 @@ function coinOf(item){
   return defaultCoin(item.title, item.cat);
 }
 function coinGot(date, item){ return statusOf(date, item)==="done" ? coinOf(item) : 0; }   // 조금 했어요는 코인 없음
-const MOOD_COIN = 40;   // 오늘 기분 등록
+const MOOD_COIN = 40;   // 오늘 기분 + 한마디를 둘 다 저장
+function moodDone(date){ const d = S.days[date] || {}; return !!d.mood && !!String(d.note||"").trim(); }
 function dayTaskCoins(date){ return checkable(planFor(date)).reduce((a,i)=>a+coinGot(date,i), 0); }
-function dayCoins(date){ return dayTaskCoins(date) + ((S.days[date]||{}).mood ? MOOD_COIN : 0); }
+function dayCoins(date){ return dayTaskCoins(date) + (moodDone(date) ? MOOD_COIN : 0); }
 function coinSince(){ return (S.coins && S.coins.since) || today(); }
 function coinLog(){ return (S.coins && Array.isArray(S.coins.log)) ? S.coins.log : []; }
 /* 주간 보너스: 월–일 체크할 일을 빠짐없이 모두 '다 했어요'면 +500 */
@@ -454,7 +455,7 @@ function coinCard(){
       <button class="btn" type="button" data-act="coinAdd" data-sign="1">보너스 +</button>
     </form>
     ${log.length?`<table class="list ledger" style="margin-top:10px"><tbody>${log.map(x=>`<tr><td class="t2" style="width:90px">${md(String(x.at).slice(0,10))} ${hm(x.at)}</td><td>${esc(x.memo||"")}</td><td class="${x.amount<0?"minus":"plus"}" style="text-align:right;width:70px">${x.amount>0?"+":""}${x.amount}</td><td style="width:44px;text-align:right"><button class="btn sm" data-act="coinUndo" data-id="${esc(x.id)}" aria-label="삭제">✕</button></td></tr>`).join("")}</tbody></table>`:""}
-    <p class="muted" style="font-size:13px;margin:10px 0 0">다 했어요를 누르면 코인을 받아요 (조금 했어요는 없음). 오늘 기분을 고르면 ${MOOD_COIN}. 월–일 일주일을 빠짐없이 모두 다 하면 보너스 ${WEEK_BONUS}. ${md(coinSince())}부터 적립해요. 항목별 코인은 ‘일정 관리’에서 바꿀 수 있어요.</p></div>`;
+    <p class="muted" style="font-size:13px;margin:10px 0 0">다 했어요를 누르면 코인을 받아요 (조금 했어요는 없음). 오늘 기분과 한마디를 둘 다 저장하면 ${MOOD_COIN}. 월–일 일주일을 빠짐없이 모두 다 하면 보너스 ${WEEK_BONUS}. ${md(coinSince())}부터 적립해요. 항목별 코인은 ‘일정 관리’에서 바꿀 수 있어요.</p></div>`;
 }
 
 function dayStats(date){
@@ -778,7 +779,8 @@ function viewToday(){
   });
   h += `</div>`;
   const noteVal = S.drafts["note:"+date] != null ? S.drafts["note:"+date] : (doc.note||"");
-  h += `<div class="card" style="margin-top:14px"><h2>오늘 기분은 어땠어요? <span class="coin ${doc.mood?"got":""}">${COIN}${doc.mood?"+":""}${MOOD_COIN}</span></h2>
+  h += `<div class="card" style="margin-top:14px"><h2>오늘 기분은 어땠어요? <span class="coin ${moodDone(date)?"got":""}">${COIN}${moodDone(date)?"+":""}${MOOD_COIN}</span></h2>
+    <p class="t2" style="margin:-4px 0 10px;font-size:14px">${moodDone(date)?"기분과 한마디를 저장해서 코인을 받았어요!":`기분을 고르고 한마디까지 저장하면 ${MOOD_COIN}코인${doc.mood&&!String(doc.note||"").trim()?" – 이제 한마디만 남았어요":!doc.mood&&String(doc.note||"").trim()?" – 이제 기분만 고르면 돼요":""}`}</p>
     <div class="moods">${MOODS.map(m=>`<button class="mood ${doc.mood===m?"on":""}" data-act="mood" data-m="${m}">${m}</button>`).join("")}</div>
     <h3>오늘의 한마디 (보호자에게 보여요)</h3>
     <textarea data-draft="note:${date}" placeholder="예) 수학 숙제가 어려웠어요 / 영어 단어 다 외웠어요!">${esc(noteVal)}</textarea>
