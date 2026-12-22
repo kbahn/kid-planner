@@ -204,8 +204,11 @@ public class TodayWidget extends AppWidgetProvider {
                 } else {   // 날짜가 바뀌었는데 앱을 아직 안 연 경우: 마지막 잔액에 오늘 것만 더함
                     bal = p.getLong("w_coinLast", m.optLong("coinBase", 0)) + earned;
                 }
-                v.setTextViewText(R.id.w_coin, String.format(java.util.Locale.KOREA, "%,d 코인", bal) + (earned > 0 ? " · 오늘 +" + earned : ""));
-                v.setTextColor(R.id.w_coin, dark ? 0xFFF2C94C : 0xFF8A6200);
+                v.setTextViewText(R.id.w_coin, String.format(java.util.Locale.KOREA, "%,d", bal));
+                v.setTextViewText(R.id.w_coin_today, earned > 0 ? "코인 · 오늘 +" + earned : "코인");
+                v.setTextColor(R.id.w_coin, dark ? 0xFFFFD84D : 0xFF7A5300);
+                v.setTextColor(R.id.w_coin_today, dark ? 0xFFF2C94C : 0xFF8A6200);
+                v.setInt(R.id.w_coinrow, "setBackgroundResource", dark ? R.drawable.w_coin_dark : R.drawable.w_coin_light);
                 v.setViewVisibility(R.id.w_coinrow, View.VISIBLE);
             } else {
                 v.setViewVisibility(R.id.w_coinrow, View.GONE);

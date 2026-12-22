@@ -10,12 +10,12 @@
     android:paddingBottom="12dp"
     android:background="@drawable/widget_bg_light">
 
-    <!-- 머리: 날짜·제목 | 큰 달성률 -->
+    <!-- 머리: 날짜·제목·달성률 | 우상단 코인 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="bottom">
+        android:gravity="center_vertical">
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -25,23 +25,36 @@
                 android:maxLines="1" android:textSize="12sp" android:textColor="#888780" />
             <TextView android:id="@+id/w_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:maxLines="1" android:ellipsize="end" android:textSize="18sp" android:textStyle="bold" android:textColor="#2C2C2A" />
-            <LinearLayout android:id="@+id/w_coinrow" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="2dp" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">
-                <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_coin" />
-                <TextView android:id="@+id/w_coin" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp" android:maxLines="1" android:textSize="13sp" android:textStyle="bold" android:textColor="#8A6200" />
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:orientation="horizontal" android:gravity="center_vertical">
+                <TextView android:id="@+id/w_pct" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:includeFontPadding="false" android:fontFeatureSettings="tnum"
+                    android:textSize="15sp" android:textStyle="bold" android:textColor="#0F6E56" />
+                <TextView android:id="@+id/w_count" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp" android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textColor="#888780" />
             </LinearLayout>
         </LinearLayout>
-        <LinearLayout
+        <LinearLayout android:id="@+id/w_coinrow"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
             android:orientation="vertical"
-            android:gravity="end">
-            <TextView android:id="@+id/w_pct" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:includeFontPadding="false" android:fontFeatureSettings="tnum"
-                android:textSize="26sp" android:textStyle="bold" android:textColor="#0F6E56" />
-            <TextView android:id="@+id/w_count" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="2dp" android:maxLines="1" android:textSize="12sp" android:textColor="#888780" />
+            android:gravity="center_horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="14dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:background="@drawable/w_coin_light"
+            android:visibility="gone">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_coin" />
+                <TextView android:id="@+id/w_coin" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp" android:maxLines="1" android:includeFontPadding="false" android:fontFeatureSettings="tnum"
+                    android:textSize="22sp" android:textStyle="bold" android:textColor="#7A5300" />
+            </LinearLayout>
+            <TextView android:id="@+id/w_coin_today" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:maxLines="1" android:textSize="12sp" android:textStyle="bold" android:textColor="#8A6200" />
         </LinearLayout>
     </LinearLayout>
 
