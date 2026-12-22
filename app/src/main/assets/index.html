@@ -350,12 +350,12 @@ const COIN = `<svg class="ci" viewBox="0 0 24 24" aria-hidden="true"><circle cx=
 function defaultCoin(title, cat){
   if(cat==="routine" || cat==="reading") return 0;
   const t = String(title||"").replace(/\s/g,"");
-  if(/숙제/.test(t)) return 30;          // 학원 숙제
-  if(/단어/.test(t)) return 20;          // 단어 외우기
-  if(/밀크티/.test(t)) return 20;
-  if(/구몬/.test(t)) return 10;
-  if(/방과후/.test(t)) return 5;
-  if(cat==="class") return 10;           // 학원·수업
+  if(/숙제/.test(t)) return 60;          // 학원 숙제
+  if(/단어/.test(t)) return 40;          // 단어 외우기
+  if(/밀크티/.test(t)) return 40;
+  if(/구몬/.test(t)) return 20;
+  if(/방과후/.test(t)) return 10;
+  if(cat==="class") return 20;           // 학원·수업
   return 0;
 }
 function coinOf(item){
@@ -913,7 +913,7 @@ function viewEdit(){
     <label>코인<input type="number" name="coin" min="0" max="999" step="1" value="${ed&&typeof ed.coin==="number"?ed.coin:""}" placeholder="자동 (${defaultCoin(f.title, f.cat)})"></label>
     <label>종류<select name="cat">${Object.entries(CAT).map(([k,v])=>`<option value="${k}" ${f.cat===k?"selected":""}>${v}${k==="routine"?" (체크 안 함)":""}</option>`).join("")}</select></label>
     <div style="display:flex;gap:8px"><button class="btn primary" type="submit">${ed?"수정 저장":"추가"}</button>${ed?`<button class="btn" type="button" data-act="cancelEdit">취소</button>`:""}</div>
-  </form><p class="muted" style="font-size:13px;margin:10px 0 0">‘생활’ 종류(학교, 저녁, 놀기 등)는 시간표에만 보이고 체크·통계에서는 빠져요. 일정을 바꾸면 오늘부터 반영되고, 지난 기록은 그대로 남아요. 코인을 비워 두면 이름에 따라 자동으로 정해져요 (학원·수업 10, 구몬 10, 밀크티 20, 숙제 30, 단어 20).</p></div>`;
+  </form><p class="muted" style="font-size:13px;margin:10px 0 0">‘생활’ 종류(학교, 저녁, 놀기 등)는 시간표에만 보이고 체크·통계에서는 빠져요. 일정을 바꾸면 오늘부터 반영되고, 지난 기록은 그대로 남아요. 코인을 비워 두면 이름에 따라 자동으로 정해져요 (학원·수업 20, 방과후 10, 구몬 20, 밀크티 40, 숙제 60, 단어 40).</p></div>`;
   h += `<div class="card"><h2>주간 시간표</h2>`;
   DAYS.forEach((d,k)=>{
     const list = items.filter(i=>i.day===k).sort((a,b)=>toMin(a.start)-toMin(b.start));
