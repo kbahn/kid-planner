@@ -190,6 +190,27 @@ public class TodayWidget extends AppWidgetProvider {
             v.setTextViewText(R.id.w_count, total == 0 ? "오늘 할 일 없음" : total + "개 중 " + done + "개 완료");
             v.setProgressBar(R.id.w_progress, 100, pct, false);
 
+            // 코인: 앱이 넘겨준 '어제까지' 잔액 + 오늘 '다 했어요' 코인
+            JSONObject coinMap = m.optJSONObject("coinMap");
+            if (coinMap != null && m.has("coinBase")) {
+                int earned = 0;
+                for (int i = 0; i < tasks.size(); i++) {
+                    if ("done".equals(status.get(i))) earned += coinMap.optInt(tasks.get(i).optString("id"), 0);
+                }
+                long bal;
+                if (today.equals(m.optString("coinDate"))) {
+                    bal = m.optLong("coinBase", 0) + earned;
+                    p.edit().putLong("w_coinLast", bal).putString("w_coinLastDate", today).apply();
+                } else {   // 날짜가 바뀌었는데 앱을 아직 안 연 경우: 마지막 잔액에 오늘 것만 더함
+                    bal = p.getLong("w_coinLast", m.optLong("coinBase", 0)) + earned;
+                }
+                v.setTextViewText(R.id.w_coin, String.format(java.util.Locale.KOREA, "%,d 코인", bal) + (earned > 0 ? " · 오늘 +" + earned : ""));
+                v.setTextColor(R.id.w_coin, dark ? 0xFFF2C94C : 0xFF8A6200);
+                v.setViewVisibility(R.id.w_coinrow, View.VISIBLE);
+            } else {
+                v.setViewVisibility(R.id.w_coinrow, View.GONE);
+            }
+
             // 지금 / 다음 할 일 (체크할 일을 먼저, 없으면 생활 일정)
             String label = null, title = null, time = "";
             for (int pass = 0; pass < 2 && label == null; pass++) {

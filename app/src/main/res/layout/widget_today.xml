@@ -25,6 +25,12 @@
                 android:maxLines="1" android:textSize="12sp" android:textColor="#888780" />
             <TextView android:id="@+id/w_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:maxLines="1" android:ellipsize="end" android:textSize="18sp" android:textStyle="bold" android:textColor="#2C2C2A" />
+            <LinearLayout android:id="@+id/w_coinrow" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">
+                <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_coin" />
+                <TextView android:id="@+id/w_coin" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp" android:maxLines="1" android:textSize="13sp" android:textStyle="bold" android:textColor="#8A6200" />
+            </LinearLayout>
         </LinearLayout>
         <LinearLayout
             android:layout_width="wrap_content"

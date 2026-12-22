@@ -100,6 +100,10 @@ input[type=text],input[type=number],input[type=time],input[type=date],input[type
 .coinbar .cb-sub{color:var(--text2);font-size:15px}
 .coin{display:inline-flex;align-items:center;gap:2px;padding:1px 8px;border-radius:999px;background:#fff3c4;color:#8a6200;font-size:13px;font-weight:700;vertical-align:middle;white-space:nowrap}
 .coin.got{background:#f2c94c;color:#4a3500}
+.ci{width:1.15em;height:1.15em;flex:none;vertical-align:-0.2em}
+.coinbar .ci{width:30px;height:30px}
+.choice .cv{display:flex;width:fit-content;align-items:center;gap:3px;margin:5px auto 0;padding:1px 9px;border-radius:999px;background:#fff3c4;color:#8a6200;font-size:14px;font-weight:700}
+.choice.done.on .cv{background:#ffd84d;color:#4a3500}
 .ledger td{padding:6px 4px}
 .ledger .plus{color:var(--done);font-weight:700}.ledger .minus{color:var(--miss);font-weight:700}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
@@ -310,7 +314,7 @@ async function connect(){
     if(!snap.exists && snap.metadata && !snap.metadata.fromCache){   // 처음 쓰는 날부터 적립 시작
       S.coins = {since: today(), log: []}; db.doc("coins/main").set(JSON.parse(JSON.stringify(S.coins)));
     }
-    render();
+    render(); pushWidget();
   }, onErr));
   S.unsubs.push(db.doc("reading/main").onSnapshot(snap=>{
     S.readingCfg = snap.exists ? (snap.data()||{}) : {}; render();
@@ -342,6 +346,7 @@ function statusOf(date, item){
 const score = s => s==="done"?1 : s==="partial"?0.5 : 0;
 
 /* ---------- 코인: 다 했어요 = 전부, 조금 했어요 = 절반 ---------- */
+const COIN = `<svg class="ci" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#e0a800"/><circle cx="12" cy="12" r="8.2" fill="#ffd84d" stroke="#c99200" stroke-width="1.2"/><path d="M12 7.2l1.45 2.95 3.25.47-2.35 2.3.55 3.23L12 14.6l-2.9 1.55.55-3.23-2.35-2.3 3.25-.47z" fill="#e0a800"/></svg>`;
 function defaultCoin(title, cat){
   if(cat==="routine" || cat==="reading") return 0;
   const t = String(title||"").replace(/\s/g,"");
@@ -349,6 +354,7 @@ function defaultCoin(title, cat){
   if(/단어/.test(t)) return 20;          // 단어 외우기
   if(/밀크티/.test(t)) return 20;
   if(/구몬/.test(t)) return 10;
+  if(/방과후/.test(t)) return 5;
   if(cat==="class") return 10;           // 학원·수업
   return 0;
 }
@@ -358,7 +364,7 @@ function coinOf(item){
   if(cur && typeof cur.coin==="number") return cur.coin;
   return defaultCoin(item.title, item.cat);
 }
-function coinGot(date, item){ return Math.round(coinOf(item) * score(statusOf(date, item))); }
+function coinGot(date, item){ return statusOf(date, item)==="done" ? coinOf(item) : 0; }   // 조금 했어요는 코인 없음
 function dayCoins(date){ return checkable(planFor(date)).reduce((a,i)=>a+coinGot(date,i), 0); }
 function coinSince(){ return (S.coins && S.coins.since) || today(); }
 function coinLog(){ return (S.coins && Array.isArray(S.coins.log)) ? S.coins.log : []; }
@@ -372,7 +378,7 @@ function coinSummary(){
 function coinChip(date, item){
   const v = coinOf(item); if(!v) return "";
   const g = date >= coinSince() ? coinGot(date, item) : 0;
-  return g ? `<span class="coin got">🪙 +${g}</span>` : `<span class="coin">🪙 ${v}</span>`;
+  return g ? `<span class="coin got">${COIN}+${g}</span>` : `<span class="coin">${COIN}${v}</span>`;
 }
 function saveCoins(mutate){
   if(!S.db){ toast("저장 기능이 연결되지 않았어요."); return; }
@@ -383,12 +389,12 @@ function saveCoins(mutate){
 }
 function coinBar(){
   const c = coinSummary();
-  return `<div class="coinbar"><div class="cb-main">🪙 ${c.balance.toLocaleString()} 코인</div>
+  return `<div class="coinbar"><div class="cb-main">${COIN}${c.balance.toLocaleString()} 코인</div>
     <div class="cb-sub">오늘 +${c.today} · 이번 주 +${c.week}</div></div>`;
 }
 function coinCard(){
   const c = coinSummary(); const log = coinLog().slice().reverse().slice(0,10);
-  return `<div class="card"><h2>🪙 코인</h2>
+  return `<div class="card"><h2>${COIN} 코인</h2>
     <div class="kpis" style="margin-bottom:10px">
       <div class="kpi"><div class="lbl">모은 코인</div><div class="val">${c.balance.toLocaleString()}</div><div class="sub">적립 ${c.earned} · 사용/조정 ${c.adj}</div></div>
       <div class="kpi"><div class="lbl">오늘</div><div class="val">+${c.today}</div><div class="sub">이번 주 +${c.week}</div></div>
@@ -400,7 +406,7 @@ function coinCard(){
       <button class="btn" type="button" data-act="coinAdd" data-sign="1">보너스 +</button>
     </form>
     ${log.length?`<table class="list ledger" style="margin-top:10px"><tbody>${log.map(x=>`<tr><td class="t2" style="width:90px">${md(String(x.at).slice(0,10))} ${hm(x.at)}</td><td>${esc(x.memo||"")}</td><td class="${x.amount<0?"minus":"plus"}" style="text-align:right;width:70px">${x.amount>0?"+":""}${x.amount}</td><td style="width:44px;text-align:right"><button class="btn sm" data-act="coinUndo" data-id="${esc(x.id)}" aria-label="삭제">✕</button></td></tr>`).join("")}</tbody></table>`:""}
-    <p class="muted" style="font-size:13px;margin:10px 0 0">다 했어요 = 코인 전부, 조금 했어요 = 절반. ${md(coinSince())}부터 적립해요. 항목별 코인은 ‘일정 관리’에서 바꿀 수 있어요.</p></div>`;
+    <p class="muted" style="font-size:13px;margin:10px 0 0">다 했어요를 누르면 코인을 받아요 (조금 했어요는 없음). ${md(coinSince())}부터 적립해요. 항목별 코인은 ‘일정 관리’에서 바꿀 수 있어요.</p></div>`;
 }
 
 function dayStats(date){
@@ -711,10 +717,10 @@ function viewToday(){
     }
     h += `<div class="item ${s?"s-"+s:""} ${now&&!s?"now":""}">
       <div class="time">${anyT(i)?"언제든<small>오늘 안에</small>":`${esc(i.start)}<small>~ ${esc(i.end)}</small>`}</div>
-      <div><div class="title">${esc(i.title)} <span class="badge ${i.cat}">${CAT[i.cat]}</span> ${coinChip(date, i)}
+      <div><div class="title">${esc(i.title)} <span class="badge ${i.cat}">${CAT[i.cat]}</span>
         ${now&&!s?'<span class="badge now">지금 할 일</span>':""}${past&&!s?'<span class="badge late">아직 체크 안 했어요</span>':""}</div>
         <div class="choices">
-          ${["done","partial","miss"].map(k=>`<button class="choice ${k} ${s===k?"on":""}" data-act="check" data-id="${esc(i.id)}" data-s="${k}"><span class="e">${k==="done"?"✅":k==="partial"?"🔶":"❌"}</span>${k==="done"?"다 했어요":k==="partial"?"조금 했어요":"못 했어요"}</button>`).join("")}
+          ${["done","partial","miss"].map(k=>`<button class="choice ${k} ${s===k?"on":""}" data-act="check" data-id="${esc(i.id)}" data-s="${k}"><span class="e">${k==="done"?"✅":k==="partial"?"🔶":"❌"}</span>${k==="done"?"다 했어요":k==="partial"?"조금 했어요":"못 했어요"}${k==="done"&&coinOf(i)?`<span class="cv">${COIN}${coinOf(i)}</span>`:""}</button>`).join("")}
         </div>
         ${s && s!=="done" ? `<div class="reasons">${S.openReason===i.id||!c.reason?'<span class="t2" style="font-size:14px;align-self:center">왜 그랬나요?</span>':""}${REASONS.map(r=>`<button class="reason ${c.reason===r?"on":""}" data-act="reason" data-id="${esc(i.id)}" data-r="${esc(r)}">${r}</button>`).join("")}</div>`:""}
         ${c ? `<div class="checked-at">${hm(c.at)}에 체크했어요 · 같은 버튼을 다시 누르면 취소돼요</div>`:""}
@@ -913,7 +919,7 @@ function viewEdit(){
     const list = items.filter(i=>i.day===k).sort((a,b)=>toMin(a.start)-toMin(b.start));
     h += `<div class="daysec"><h3>${d}요일 <span class="muted" style="font-weight:400">${list.filter(i=>i.cat!=="routine").length}개 체크</span></h3><table class="list"><tbody>`;
     list.forEach(i=>{
-      h += `<tr><td class="t2" style="width:120px">${trng(i)}</td><td>${esc(i.title)}${i.cat!=="routine"&&coinOf(i)?` <span class="coin">🪙 ${coinOf(i)}</span>`:""}</td><td style="width:110px"><span class="badge ${i.cat}">${CAT[i.cat]}</span></td>
+      h += `<tr><td class="t2" style="width:120px">${trng(i)}</td><td>${esc(i.title)}${i.cat!=="routine"&&coinOf(i)?` <span class="coin">${COIN}${coinOf(i)}</span>`:""}</td><td style="width:110px"><span class="badge ${i.cat}">${CAT[i.cat]}</span></td>
         <td style="width:150px;text-align:right">${S.delConfirm===i.id?`<button class="btn sm danger" data-act="delYes" data-id="${esc(i.id)}">삭제 확인</button> <button class="btn sm" data-act="delNo">취소</button>`:`<button class="btn sm" data-act="edit" data-id="${esc(i.id)}">수정</button> <button class="btn sm danger" data-act="del" data-id="${esc(i.id)}">삭제</button>`}</td></tr>`;
     });
     if(!list.length) h += `<tr><td class="muted">일정 없음</td></tr>`;
@@ -1332,7 +1338,11 @@ function notifyPanel(){
 function widgetStyle(){ const d = {mode:"list", theme:"light", hide:"0"}; const j = HasAndroid ? safe(()=>JSON.parse(Android.getWidgetStyle()||"{}"), {}) : {}; return Object.assign(d, j||{}); }
 function saveWidgetStyle(st){ if(!HasAndroid) return; safe(()=>Android.setWidgetStyle(st.mode, st.theme, st.hide==="1")); toast("위젯에 적용했어요"); render(); }
 let widgetTimer = null;
-function widgetPayload(){ const t = today(); const d = S.days[t] || {}; return JSON.stringify({sched: schedItems(), checksDate: t, checks: d.checks || {}}); }
+function widgetPayload(){ const t = today(); const d = S.days[t] || {};
+  const out = {sched: schedItems(), checksDate: t, checks: d.checks || {}};
+  if(S.coins){ const c = coinSummary(); const cm = {}; schedItems().forEach(i=>{ if(i.cat!=="routine") cm[i.id] = coinOf(i); });
+    out.coinMap = cm; out.coinBase = c.balance - c.today; out.coinDate = t; }   // 위젯은 오늘 체크만 더해서 보여 줌
+  return JSON.stringify(out); }
 function pushWidgetNow(){ if(!HasAndroid || !S.scheduleLoaded) return; safe(()=>Android.pushWidgetData(widgetPayload())); }
 function pushWidget(){ clearTimeout(widgetTimer); widgetTimer = setTimeout(pushWidgetNow, 800); }
 function widgetPanel(){
