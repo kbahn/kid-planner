@@ -971,6 +971,7 @@ function viewEdit(){
     <div style="display:flex;gap:8px"><button class="btn primary" type="submit">${ed?"수정 저장":"추가"}</button>${ed?`<button class="btn" type="button" data-act="cancelEdit">취소</button>`:""}</div>
   </form><p class="muted" style="font-size:13px;margin:10px 0 0">‘생활’ 종류(학교, 저녁, 놀기 등)는 시간표에만 보이고 체크·통계에서는 빠져요. 일정을 바꾸면 오늘부터 반영되고, 지난 기록은 그대로 남아요. 코인을 비워 두면 이름에 따라 자동으로 정해져요 (학원·수업 20, 방과후 10, 구몬 20, 밀크티 40, 숙제 60, 단어 40).</p></div>`;
   h += `<div class="card"><h2>주간 시간표</h2>`;
+  const _imp = importCard();
   DAYS.forEach((d,k)=>{
     const list = items.filter(i=>i.day===k).sort((a,b)=>toMin(a.start)-toMin(b.start));
     h += `<div class="daysec"><h3>${d}요일 <span class="muted" style="font-weight:400">${list.filter(i=>i.cat!=="routine").length}개 체크</span></h3><table class="list"><tbody>`;
@@ -982,6 +983,7 @@ function viewEdit(){
     h += `</tbody></table></div>`;
   });
   h += `</div>`;
+  h += _imp;
   h += `<div class="card"><h2>아이 이름</h2><p class="t2" style="margin-top:0">화면·위젯·알림에 보일 부르는 이름이에요 (예: 민수). 이름은 코드에 들어가지 않고 Firebase에만 저장돼요.</p>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="text" maxlength="12" data-draft="kidname" value="${esc(S.drafts["kidname"]!=null?S.drafts["kidname"]:kidName())}" placeholder="예) 민수" style="width:180px"><button class="btn primary" data-act="saveKidName">저장</button></div></div>`;
   h += `<div class="card"><h2>보호자 잠금 (PIN)</h2><p class="t2" style="margin-top:0">PIN을 정하면 아이 탭에서 ‘현황 관리·통계·일정 관리’를 열 때 PIN을 물어봐요. 간단한 잠금이라 보안 장치는 아니에요.</p>
@@ -989,6 +991,58 @@ function viewEdit(){
     ${S.settings.pin?`<button class="btn danger" type="button" data-act="pinOff">PIN 끄기</button><span class="pill">현재 설정됨</span>`:`<span class="pill">현재 꺼짐</span>`}</form>
     <h3>기록 시작일</h3><form id="startForm" style="display:flex;gap:8px;align-items:center"><input type="date" name="sd" value="${esc(startDate())}"><button class="btn" type="submit">변경</button><span class="muted" style="font-size:13px">이 날 이전은 통계에서 빠져요.</span></form></div>`;
   return h;
+}
+/* ---------- 시간표 글로 한꺼번에 바꾸기: "월 16:40-17:10 공부 영어 숙제 [코인]" ---------- */
+const CAT_WORD = {"공부":"study","학원":"class","수업":"class","생활":"routine","독서":"reading"};
+const CAT_TO_WORD = {study:"공부", class:"학원", routine:"생활", reading:"독서"};
+function schedToText(items){
+  return items.slice().sort((a,b)=>a.day-b.day || toMin(a.start||"99:99")-toMin(b.start||"99:99")).map(i=>
+    `${DAYS[i.day]} ${anyT(i)?"언제든":i.start+"-"+i.end} ${CAT_TO_WORD[i.cat]||"공부"} ${i.title}${typeof i.coin==="number"?" ["+i.coin+"]":""}`).join("\n");
+}
+function parseSchedText(txt){
+  const items = [], errs = [];
+  String(txt||"").split(/\r?\n/).forEach((raw, n)=>{
+    const line = raw.replace(/#.*/,"").trim(); if(!line) return;
+    const m = line.match(/^([월화수목금토일])(?:요일)?\s+(언제든|(\d{1,2}):(\d{2})\s*[-~–]\s*(\d{1,2}):(\d{2}))\s+(공부|학원|수업|생활|독서)\s+(.+?)(?:\s*\[(\d{1,3})\])?$/);
+    if(!m){ errs.push(`${n+1}줄: ${raw.trim()}`); return; }
+    const p2 = x=>String(x).padStart(2,"0");
+    const it = {day: DAYS.indexOf(m[1]), title: m[8].trim().slice(0,30), cat: CAT_WORD[m[7]]};
+    if(m[2]==="언제든"){ it.start = ""; it.end = ""; }
+    else { it.start = p2(m[3])+":"+m[4]; it.end = p2(m[5])+":"+m[6]; if(toMin(it.end) <= toMin(it.start)){ errs.push(`${n+1}줄: 끝나는 시간이 시작보다 빨라요`); return; } }
+    if(m[9]!=null) it.coin = +m[9];
+    items.push(it);
+  });
+  return {items, errs};
+}
+function importCard(){
+  const txt = S.drafts["schedImport"] || ""; const r = parseSchedText(txt);
+  const keepRead = S.drafts["schedKeepRead"] !== false;
+  const keepN = keepRead ? schedItems().filter(i=>i.cat==="reading").length : 0;
+  return `<div class="card"><h2>시간표 한꺼번에 바꾸기</h2>
+    <p class="t2" style="margin-top:0;font-size:14px">한 줄에 일정 하나씩: <b>요일 시작-끝 종류 이름 [코인]</b> · 종류는 공부·학원·생활·독서 · 시간 대신 ‘언제든’ · [코인]은 빼면 자동<br>예) <code>월 16:40-17:10 공부 구몬/밀크티</code></p>
+    <textarea data-draft="schedImport" style="min-height:180px;font-family:monospace;font-size:14px" placeholder="월 18:00-20:00 학원 영어 학원">${esc(txt)}</textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+      <button class="btn" data-act="schedExport">지금 시간표 꺼내기</button>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:14px"><input type="checkbox" data-act="schedKeepRead" ${keepRead?"checked":""} style="width:20px;height:20px"> 독서 일정은 그대로 두기</label>
+      <span style="flex:1"></span>
+      ${S.importArm
+        ?`<span class="t2" style="font-size:14px">지금 시간표를 ${r.items.length+keepN}개로 바꿀까요?</span> <button class="btn" data-act="schedImportNo">취소</button> <button class="btn primary" data-act="schedImportYes">바꾸기</button>`
+        :`<button class="btn primary" id="impArm" data-act="schedImportArm" ${r.errs.length||!r.items.length?"disabled":""}>이 시간표로 바꾸기</button>`}
+    </div>
+    <p id="impStatus" style="margin:8px 0 0;font-size:14px">${importStatus(r, keepN, txt)}</p>
+  </div>`;
+}
+function importStatus(r, keepN, txt){
+  if(!String(txt||"").trim()) return "";
+  return r.errs.length ? `<b style="color:var(--miss)">고칠 줄이 있어요</b><br>${r.errs.map(esc).join("<br>")}` : `<span class="t2">✔ ${r.items.length}개 일정을 읽었어요${keepN?` · 독서 ${keepN}개는 그대로`:""}</span>`;
+}
+function applyImport(){
+  const r = parseSchedText(S.drafts["schedImport"]||""); if(r.errs.length || !r.items.length) return;
+  const keep = S.drafts["schedKeepRead"] !== false ? schedItems().filter(i=>i.cat==="reading") : [];
+  const base = Date.now().toString(36);
+  const items = keep.concat(r.items.map((it,k)=>Object.assign({id: "s"+base+k.toString(36)}, it)));
+  S.importArm = false; delete S.drafts["schedImport"];
+  saveSchedule(items); toast(`시간표를 바꿨어요 (${items.length}개)`);
 }
 function saveSchedule(items, extra){
   if(!S.db){ toast("저장 기능이 연결되지 않았어요."); return; }
@@ -1011,6 +1065,11 @@ function toast(m){ const t = document.getElementById("toast"); t.textContent = m
 
 document.addEventListener("input", e=>{
   const k = e.target.getAttribute && e.target.getAttribute("data-draft"); if(k) S.drafts[k] = e.target.value;
+  if(k==="schedImport"){   // 입력하는 동안 결과만 바로 갱신
+    const r = parseSchedText(e.target.value); const keepN = S.drafts["schedKeepRead"]!==false ? schedItems().filter(i=>i.cat==="reading").length : 0;
+    const st = document.getElementById("impStatus"); if(st) st.innerHTML = importStatus(r, keepN, e.target.value);
+    const btn = document.getElementById("impArm"); if(btn) btn.disabled = !!(r.errs.length || !r.items.length);
+  }
 });
 document.addEventListener("change", e=>{
   const el = e.target; if(!el.getAttribute) return;
@@ -1072,6 +1131,11 @@ document.addEventListener("click", e=>{
         if(!window.Android.downloadUpdate){ window.onUpdateProgress("error:이 버전은 앱 안 받기를 지원하지 않아요"); break; }
         try{ Android.downloadUpdate(S.update.url, String(S.update.latest||"")); }catch(e){ window.onUpdateProgress("error:"+e.message); } } break;
     case "upWeb": if(HasAndroid && S.update) safe(()=>Android.openUrl(S.update.url || S.update.page)); break;
+    case "schedExport": S.drafts["schedImport"] = schedToText(schedItems().filter(i=> S.drafts["schedKeepRead"]===false || i.cat!=="reading")); S.importArm = false; render(); break;
+    case "schedKeepRead": S.drafts["schedKeepRead"] = !!b.checked; S.importArm = false; render(); break;
+    case "schedImportArm": { const r = parseSchedText(S.drafts["schedImport"]||""); if(r.errs.length||!r.items.length) break; S.importArm = true; render(); break; }
+    case "schedImportNo": S.importArm = false; render(); break;
+    case "schedImportYes": applyImport(); break;
     case "saveKidName": { const v = S.drafts["kidname"] != null ? S.drafts["kidname"] : kidName(); delete S.drafts["kidname"]; saveKidName(v); break; }
     case "ntStyle": { const st = notifySettings(); st[b.dataset.k] = b.dataset.v; if(HasAndroid) safe(()=>Android.setNotifySettings(st.lead, st.end, st.routine)); toast("알림 설정을 바꿨어요"); setTimeout(render, 200); break; }
     case "ntTest": if(HasAndroid) safe(()=>Android.testNotify()); break;
