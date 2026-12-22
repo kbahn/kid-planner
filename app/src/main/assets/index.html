@@ -369,7 +369,11 @@ function coinGot(date, item){ return statusOf(date, item)==="done" ? coinOf(item
 const MOOD_COIN = 40;   // 오늘 기분 + 한마디를 둘 다 저장
 function moodDone(date){ const d = S.days[date] || {}; return !!d.mood && !!String(d.note||"").trim(); }
 function dayTaskCoins(date){ return checkable(planFor(date)).reduce((a,i)=>a+coinGot(date,i), 0); }
-function dayCoins(date){ return dayTaskCoins(date) + (moodDone(date) ? MOOD_COIN : 0); }
+const BOOK_COIN = 500;  // 책 한 권 완독
+function booksDoneOn(date){   // 그날 완독한 권 수 (앱 쓰기 전 완독은 제외)
+  let n = 0; series().forEach(s=>{ const p = progress(s.id); Object.keys(p).forEach(v=>{ if(p[v].done && !p[v].prior && p[v].doneAt===date) n++; }); }); return n;
+}
+function dayCoins(date){ return dayTaskCoins(date) + (moodDone(date) ? MOOD_COIN : 0) + booksDoneOn(date)*BOOK_COIN; }
 function coinSince(){ return (S.coins && S.coins.since) || today(); }
 function coinLog(){ return (S.coins && Array.isArray(S.coins.log)) ? S.coins.log : []; }
 /* 주간 보너스: 월–일 체크할 일을 빠짐없이 모두 '다 했어요'면 +500 */
@@ -455,7 +459,7 @@ function coinCard(){
       <button class="btn" type="button" data-act="coinAdd" data-sign="1">보너스 +</button>
     </form>
     ${log.length?`<table class="list ledger" style="margin-top:10px"><tbody>${log.map(x=>`<tr><td class="t2" style="width:90px">${md(String(x.at).slice(0,10))} ${hm(x.at)}</td><td>${esc(x.memo||"")}</td><td class="${x.amount<0?"minus":"plus"}" style="text-align:right;width:70px">${x.amount>0?"+":""}${x.amount}</td><td style="width:44px;text-align:right"><button class="btn sm" data-act="coinUndo" data-id="${esc(x.id)}" aria-label="삭제">✕</button></td></tr>`).join("")}</tbody></table>`:""}
-    <p class="muted" style="font-size:13px;margin:10px 0 0">다 했어요를 누르면 코인을 받아요 (조금 했어요는 없음). 오늘 기분과 한마디를 둘 다 저장하면 ${MOOD_COIN}. 월–일 일주일을 빠짐없이 모두 다 하면 보너스 ${WEEK_BONUS}. ${md(coinSince())}부터 적립해요. 항목별 코인은 ‘일정 관리’에서 바꿀 수 있어요.</p></div>`;
+    <p class="muted" style="font-size:13px;margin:10px 0 0">다 했어요를 누르면 코인을 받아요 (조금 했어요는 없음). 오늘 기분과 한마디를 둘 다 저장하면 ${MOOD_COIN}. 책 한 권을 끝까지 다 읽으면 ${BOOK_COIN}. 월–일 일주일을 빠짐없이 모두 다 하면 보너스 ${WEEK_BONUS}. ${md(coinSince())}부터 적립해요. 항목별 코인은 ‘일정 관리’에서 바꿀 수 있어요.</p></div>`;
 }
 
 function dayStats(date){
@@ -567,7 +571,7 @@ function readingForm(date, item){
       <select data-act-change="rdVol" data-key="${key}">${Array.from({length:s.volumes},(_,k)=>k+1).map(v=>`<option value="${v}" ${v===vol?"selected":""}>${v}권</option>`).join("")}</select>
       <span class="t2">${p.done?"(이미 다 읽은 권이에요)":p.page?`지난번 ${p.page}쪽까지`:"처음 읽어요"}</span></div>
     <div class="rrow" style="margin-top:8px">오늘 <input type="number" min="1" max="2000" inputmode="numeric" data-draft="${key}:to" value="${esc(S.drafts[key+":to"]||"")}" placeholder="${(p.page||0)+10}"> 쪽까지 읽었어요
-      <label class="done-chk"><input type="checkbox" data-draft-chk="${key}:done" ${S.drafts[key+":done"]?"checked":""}> 이 권 끝까지 다 읽었어요!</label>
+      <label class="done-chk"><input type="checkbox" data-draft-chk="${key}:done" ${S.drafts[key+":done"]?"checked":""}> 이 권 끝까지 다 읽었어요! <span class="coin">${COIN}${BOOK_COIN}</span></label>
       <button class="btn primary" data-act="rdSave" data-id="${esc(item.id)}" data-sid="${esc(s.id)}" data-vol="${vol}">독서 기록 저장</button></div>
     ${todayLogs.length?`<div class="rlog">${todayLogs.map(r=>{ const sx = ss.find(x=>x.id===r.sid); return `✔ ${esc(sx?sx.title:"책")} ${r.vol}권 ${r.from}~${r.to}쪽 (${r.pages}쪽)${r.done?" · 완독 🎉":""} <button class="btn sm" data-act="rdEdit" data-date="${date}" data-ix="${r.ix}">수정</button> <button class="btn sm" data-act="rdDel" data-date="${date}" data-ix="${r.ix}">지우기</button>`; }).join("<br>")}</div>`:""}
   </div>`;
@@ -584,7 +588,7 @@ function saveReading(date, itemId, sid, vol){
   const entry = {item:itemId, sid, vol, from: prev+1, to: end, pages: Math.max(0, end-prev), done, at:new Date().toISOString()};
   ["to","done"].forEach(k=>delete S.drafts[key+":"+k]);
   saveDay(date, d=>{ d.reading = (d.reading||[]).concat([entry]); if(!d.checks[itemId]) d.checks[itemId] = {s:"done", at:entry.at}; });
-  toast(done ? `${vol}권 완독! 정말 대단해요 🎉` : `${entry.pages}쪽 읽었어요 👏`);
+  toast(done ? `${vol}권 완독! 정말 대단해요 🎉 +${BOOK_COIN}코인` : `${entry.pages}쪽 읽었어요 👏`);
 }
 function readStats(from, to){
   const logs = allLogs().filter(l=>l.date>=from && l.date<=to);
@@ -782,9 +786,9 @@ function viewToday(){
   h += `<div class="card" style="margin-top:14px"><h2>오늘 기분은 어땠어요? <span class="coin ${moodDone(date)?"got":""}">${COIN}${moodDone(date)?"+":""}${MOOD_COIN}</span></h2>
     <p class="t2" style="margin:-4px 0 10px;font-size:14px">${moodDone(date)?"기분과 한마디를 저장해서 코인을 받았어요!":`기분을 고르고 한마디까지 저장하면 ${MOOD_COIN}코인${doc.mood&&!String(doc.note||"").trim()?" – 이제 한마디만 남았어요":!doc.mood&&String(doc.note||"").trim()?" – 이제 기분만 고르면 돼요":""}`}</p>
     <div class="moods">${MOODS.map(m=>`<button class="mood ${doc.mood===m?"on":""}" data-act="mood" data-m="${m}">${m}</button>`).join("")}</div>
-    <h3>오늘의 한마디 (보호자에게 보여요)</h3>
+    <h3>오늘의 한마디 (보호자에게 보여요) <span class="coin ${moodDone(date)?"got":""}">${COIN}${moodDone(date)?"+":""}${MOOD_COIN}</span></h3>
     <textarea data-draft="note:${date}" placeholder="예) 수학 숙제가 어려웠어요 / 영어 단어 다 외웠어요!">${esc(noteVal)}</textarea>
-    <div style="margin-top:8px;text-align:right"><button class="btn primary" data-act="saveNote">한마디 저장</button></div></div>`;
+    <div style="margin-top:8px;text-align:right"><button class="btn primary" data-act="saveNote">한마디 저장 <span class="cv" style="display:inline-flex;align-items:center;gap:3px;margin-left:6px;padding:1px 8px;border-radius:999px;background:#ffd84d;color:#4a3500;font-size:13px">${COIN}${MOOD_COIN}</span></button></div></div>`;
   return h;
 }
 
