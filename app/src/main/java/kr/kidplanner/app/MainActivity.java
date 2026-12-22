@@ -115,6 +115,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         NotifyScheduler.reschedule(this);
+        if ("parent".equals(prefs.getString("role", ""))) WidgetJob.schedulePeriodic(this);   // 주간 보너스 알림 확인용
         if (pendingUrl != null && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) {
             String u = pendingUrl, ver = pendingVersion;
             pendingUrl = null;
@@ -423,6 +424,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setNotifySettings(String lead, String end, String routine) {
             NotifyScheduler.saveSettings(MainActivity.this, lead, end, routine);
+        }
+
+        /** 바로 알림 한 개 (주간 보너스 등). */
+        @JavascriptInterface
+        public void notifyNow(String title, String body, String key) {
+            NotifyScheduler.simple(MainActivity.this, title, body, key == null ? 2 : key.hashCode());
         }
 
         @JavascriptInterface

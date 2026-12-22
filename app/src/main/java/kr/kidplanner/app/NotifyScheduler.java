@@ -258,6 +258,48 @@ final class NotifyScheduler {
         }
     }
 
+    static void simple(Context c, String title, String body, int id) {
+        ensureChannel(c);
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent openPi = PendingIntent.getActivity(c, 0, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification n = new Notification.Builder(c, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notify)
+                .setColor(0xFFE0A800)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setContentIntent(openPi)
+                .build();
+        nm.notify(id, n);
+    }
+
+    /** 백그라운드: 아이 기기가 기록한 주간 보너스(coins/main.weekly)를 확인해 한 번만 알림. */
+    static void checkWeekly(Context c) {
+        SharedPreferences p = WidgetData.prefs(c);
+        JSONObject m = WidgetData.loadModel(c);
+        JSONObject weekly = m != null ? m.optJSONObject("weekly") : null;
+        if (weekly == null) return;
+        String kid = p.getString("childName", "");
+        java.util.Iterator<String> it = weekly.keys();
+        long now = System.currentTimeMillis();
+        while (it.hasNext()) {
+            String mon = it.next();
+            if (!p.getString("wbn_" + mon, "").isEmpty()) continue;
+            JSONObject w = weekly.optJSONObject(mon);
+            int amt = w != null ? w.optInt("amount", 500) : 500;
+            long at = 0;
+            try { at = java.time.Instant.parse(w != null ? w.optString("at") : "").toEpochMilli(); } catch (Exception ignored) { }
+            p.edit().putString("wbn_" + mon, "1").apply();
+            if (at > 0 && now - at > 8L * 24 * 3600 * 1000) continue;   // 오래된 기록은 조용히 넘김
+            String head = (isParent(p) && !kid.isEmpty() ? kid + " " : "") + "일주일 전부 완료! 🎉";
+            simple(c, head, "할 일을 빠짐없이 다 했어요. 보너스 " + amt + "코인!", ("wb" + mon).hashCode());
+        }
+    }
+
     static void test(Context c) {
         ensureChannel(c);
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);

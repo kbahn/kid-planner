@@ -98,6 +98,7 @@ input[type=text],input[type=number],input[type=time],input[type=date],input[type
 .coinbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#fff8e1;border:2px solid #f2c94c;border-radius:var(--radius);padding:12px 16px;margin-bottom:14px}
 .coinbar .cb-main{font-family:Jua,sans-serif;font-size:26px;color:#8a6200;display:flex;align-items:center;gap:8px}
 .coinbar .cb-sub{color:var(--text2);font-size:15px}
+.coinbar .cb-week{flex-basis:100%;font-size:15px;font-weight:700;color:#8a6200;border-top:1px dashed #f2c94c;padding-top:8px}
 .coin{display:inline-flex;align-items:center;gap:2px;padding:1px 8px;border-radius:999px;background:#fff3c4;color:#8a6200;font-size:13px;font-weight:700;vertical-align:middle;white-space:nowrap}
 .coin.got{background:#f2c94c;color:#4a3500}
 .ci{width:1.15em;height:1.15em;flex:none;vertical-align:-0.2em}
@@ -365,15 +366,60 @@ function coinOf(item){
   return defaultCoin(item.title, item.cat);
 }
 function coinGot(date, item){ return statusOf(date, item)==="done" ? coinOf(item) : 0; }   // 조금 했어요는 코인 없음
-function dayCoins(date){ return checkable(planFor(date)).reduce((a,i)=>a+coinGot(date,i), 0); }
+const MOOD_COIN = 40;   // 오늘 기분 등록
+function dayTaskCoins(date){ return checkable(planFor(date)).reduce((a,i)=>a+coinGot(date,i), 0); }
+function dayCoins(date){ return dayTaskCoins(date) + ((S.days[date]||{}).mood ? MOOD_COIN : 0); }
 function coinSince(){ return (S.coins && S.coins.since) || today(); }
 function coinLog(){ return (S.coins && Array.isArray(S.coins.log)) ? S.coins.log : []; }
+/* 주간 보너스: 월–일 체크할 일을 빠짐없이 모두 '다 했어요'면 +500 */
+const WEEK_BONUS = 500;
+function coinFrom(){ let f = coinSince(); if(f < startDate()) f = startDate(); return f; }
+function weekState(mon){
+  const t = today(), sun = addDays(mon, 6), from = mon < coinFrom() ? coinFrom() : mon;
+  let total = 0, done = 0, missed = 0, unchecked = 0;
+  datesBetween(from, sun).forEach(d=>{
+    checkable(planFor(d)).forEach(i=>{
+      total++; const st = statusOf(d, i);
+      if(st==="done") done++;
+      else if(st==="partial" || st==="miss") missed++;
+      else if(st==="none" && d < t) unchecked++;
+    });
+  });
+  return {mon, sun, total, done, missed, unchecked, left: total - done, perfect: from<=sun && sun<=t && total>0 && done===total};
+}
+function perfectWeeks(){
+  const out = []; const t = today();
+  for(let m = monday(coinFrom()); m <= monday(t); m = addDays(m, 7)){ if(weekState(m).perfect) out.push(m); }
+  return out;
+}
 function coinSummary(){
-  const t = today(); let from = coinSince(); if(from < startDate()) from = startDate();
+  const t = today(), from = coinFrom();
   const earned = datesBetween(from, t).reduce((a,d)=>a+dayCoins(d), 0);
+  const pw = perfectWeeks(); const bonus = pw.length * WEEK_BONUS;
   const adj = coinLog().reduce((a,x)=>a+(+x.amount||0), 0);
   let week = 0; datesBetween(monday(t) < from ? from : monday(t), t).forEach(d=>{ week += dayCoins(d); });
-  return {earned, adj, balance: earned + adj, today: from<=t ? dayCoins(t) : 0, week};
+  if(pw.indexOf(monday(t))>=0) week += WEEK_BONUS;
+  return {earned, bonus, weeks: pw.length, adj, balance: earned + bonus + adj, today: from<=t ? dayCoins(t) : 0, week};
+}
+function weekLine(){
+  const w = weekState(monday(today()));
+  if(!w.total) return "";
+  if(w.perfect) return `🎉 이번 주 빠짐없이 다 했어요! 보너스 +${WEEK_BONUS}`;
+  if(w.missed) return `이번 주 보너스(+${WEEK_BONUS})는 놓쳤어요. 다음 주에 도전!`;
+  return `이번 주 남은 ${w.left}개를 모두 다 하면 보너스 +${WEEK_BONUS}` + (w.unchecked ? ` (지난 날 체크 안 한 ${w.unchecked}개 포함)` : "");
+}
+/* 주간 보너스를 받으면 기록하고 이 기기에 한 번 알림 */
+function checkWeekBonus(){
+  if(!S.db || !S.coins || !S.ready) return;
+  perfectWeeks().forEach(m=>{
+    if(!(S.coins.weekly && S.coins.weekly[m])) saveCoins(c=>{ c.weekly = c.weekly || {}; c.weekly[m] = {at: new Date().toISOString(), amount: WEEK_BONUS}; });
+    if(HasAndroid && window.Android.notifyNow && !Pref.get("wbn_"+m)){ if(m < addDays(monday(today()), -7)){ Pref.set("wbn_"+m, "1"); return; }
+      const kid = kidName();
+      const head = S.role==="parent" ? `${kid?kid+" ":""}일주일 전부 완료! 🎉` : "일주일 전부 완료! 🎉";
+      safe(()=>Android.notifyNow(head, `${md(m)}–${md(addDays(m,6))} 할 일을 빠짐없이 다 했어요. 보너스 ${WEEK_BONUS}코인!`, "wb"+m));
+      Pref.set("wbn_"+m, "1");
+    }
+  });
 }
 function coinChip(date, item){
   const v = coinOf(item); if(!v) return "";
@@ -390,15 +436,17 @@ function saveCoins(mutate){
 function coinBar(){
   const c = coinSummary();
   return `<div class="coinbar"><div class="cb-main">${COIN}${c.balance.toLocaleString()} 코인</div>
-    <div class="cb-sub">오늘 +${c.today} · 이번 주 +${c.week}</div></div>`;
+    <div class="cb-sub">오늘 +${c.today} · 이번 주 +${c.week}</div>
+    ${weekLine()?`<div class="cb-week">${weekLine()}</div>`:""}</div>`;
 }
 function coinCard(){
   const c = coinSummary(); const log = coinLog().slice().reverse().slice(0,10);
   return `<div class="card"><h2>${COIN} 코인</h2>
     <div class="kpis" style="margin-bottom:10px">
-      <div class="kpi"><div class="lbl">모은 코인</div><div class="val">${c.balance.toLocaleString()}</div><div class="sub">적립 ${c.earned} · 사용/조정 ${c.adj}</div></div>
+      <div class="kpi"><div class="lbl">모은 코인</div><div class="val">${c.balance.toLocaleString()}</div><div class="sub">적립 ${c.earned} · 주간 보너스 ${c.bonus} (${c.weeks}회) · 사용/조정 ${c.adj}</div></div>
       <div class="kpi"><div class="lbl">오늘</div><div class="val">+${c.today}</div><div class="sub">이번 주 +${c.week}</div></div>
     </div>
+    ${weekLine()?`<p style="margin:0 0 10px;font-weight:700;color:#8a6200">${weekLine()}</p>`:""}
     <form id="coinForm" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <input type="number" name="amt" min="1" step="1" placeholder="코인" style="width:110px">
       <input type="text" name="memo" maxlength="30" placeholder="내용 (예: 게임 30분, 간식)" style="flex:1;min-width:160px">
@@ -406,7 +454,7 @@ function coinCard(){
       <button class="btn" type="button" data-act="coinAdd" data-sign="1">보너스 +</button>
     </form>
     ${log.length?`<table class="list ledger" style="margin-top:10px"><tbody>${log.map(x=>`<tr><td class="t2" style="width:90px">${md(String(x.at).slice(0,10))} ${hm(x.at)}</td><td>${esc(x.memo||"")}</td><td class="${x.amount<0?"minus":"plus"}" style="text-align:right;width:70px">${x.amount>0?"+":""}${x.amount}</td><td style="width:44px;text-align:right"><button class="btn sm" data-act="coinUndo" data-id="${esc(x.id)}" aria-label="삭제">✕</button></td></tr>`).join("")}</tbody></table>`:""}
-    <p class="muted" style="font-size:13px;margin:10px 0 0">다 했어요를 누르면 코인을 받아요 (조금 했어요는 없음). ${md(coinSince())}부터 적립해요. 항목별 코인은 ‘일정 관리’에서 바꿀 수 있어요.</p></div>`;
+    <p class="muted" style="font-size:13px;margin:10px 0 0">다 했어요를 누르면 코인을 받아요 (조금 했어요는 없음). 오늘 기분을 고르면 ${MOOD_COIN}. 월–일 일주일을 빠짐없이 모두 다 하면 보너스 ${WEEK_BONUS}. ${md(coinSince())}부터 적립해요. 항목별 코인은 ‘일정 관리’에서 바꿀 수 있어요.</p></div>`;
 }
 
 function dayStats(date){
@@ -674,6 +722,7 @@ function render(){
   if(!S.scheduleLoaded && !S.error){ main.innerHTML = `<div class="card muted">불러오는 중…</div>`; return; }
   const fn = {settings:viewSettings, today:viewToday, books:viewBooks, review:viewReview, parent:viewParent, stats:viewStats, edit:viewEdit}[v.id];
   main.innerHTML = fn();
+  setTimeout(checkWeekBonus, 0);
 }
 
 /* ===================== view: kid today ===================== */
@@ -729,7 +778,7 @@ function viewToday(){
   });
   h += `</div>`;
   const noteVal = S.drafts["note:"+date] != null ? S.drafts["note:"+date] : (doc.note||"");
-  h += `<div class="card" style="margin-top:14px"><h2>오늘 기분은 어땠어요?</h2>
+  h += `<div class="card" style="margin-top:14px"><h2>오늘 기분은 어땠어요? <span class="coin ${doc.mood?"got":""}">${COIN}${doc.mood?"+":""}${MOOD_COIN}</span></h2>
     <div class="moods">${MOODS.map(m=>`<button class="mood ${doc.mood===m?"on":""}" data-act="mood" data-m="${m}">${m}</button>`).join("")}</div>
     <h3>오늘의 한마디 (보호자에게 보여요)</h3>
     <textarea data-draft="note:${date}" placeholder="예) 수학 숙제가 어려웠어요 / 영어 단어 다 외웠어요!">${esc(noteVal)}</textarea>
@@ -1341,7 +1390,7 @@ let widgetTimer = null;
 function widgetPayload(){ const t = today(); const d = S.days[t] || {};
   const out = {sched: schedItems(), checksDate: t, checks: d.checks || {}};
   if(S.coins){ const c = coinSummary(); const cm = {}; schedItems().forEach(i=>{ if(i.cat!=="routine") cm[i.id] = coinOf(i); });
-    out.coinMap = cm; out.coinBase = c.balance - c.today; out.coinDate = t; }   // 위젯은 오늘 체크만 더해서 보여 줌
+    out.coinMap = cm; out.coinBase = c.balance - dayTaskCoins(t); out.coinDate = t; }   // 위젯은 오늘 체크만 더해서 보여 줌
   return JSON.stringify(out); }
 function pushWidgetNow(){ if(!HasAndroid || !S.scheduleLoaded) return; safe(()=>Android.pushWidgetData(widgetPayload())); }
 function pushWidget(){ clearTimeout(widgetTimer); widgetTimer = setTimeout(pushWidgetNow, 800); }

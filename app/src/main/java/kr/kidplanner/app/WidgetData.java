@@ -143,6 +143,10 @@ final class WidgetData {
         model.put("checksDate", t);
         JSONObject checks = day != null ? day.optJSONObject("checks") : null;
         model.put("checks", checks != null ? checks : new JSONObject());
+        try {
+            JSONObject coins = getDoc(base + "coins/main", token);
+            if (coins != null && coins.optJSONObject("weekly") != null) model.put("weekly", coins.optJSONObject("weekly"));
+        } catch (Exception ignored) { }
         JSONObject prev = loadModel(c);   // 코인은 앱이 계산해 넘겨준 값을 유지 (오늘 체크분만 위젯이 더함)
         if (prev != null) for (String k : new String[]{"coinMap", "coinBase", "coinDate"}) if (prev.has(k)) model.put(k, prev.get(k));
         model.put("at", System.currentTimeMillis());

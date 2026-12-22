@@ -56,6 +56,7 @@ public class WidgetJob extends JobService {
                 Log.w("KidPlannerWidget", "fetch failed", e);
             }
             TodayWidget.updateAll(ctx);
+            try { NotifyScheduler.checkWeekly(ctx); } catch (Exception e) { Log.w("KidPlannerWidget", "weekly check failed", e); }
             jobFinished(params, false);
         }).start();
         return true;
