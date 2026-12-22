@@ -52,14 +52,6 @@ nav.tabs a .ti{margin-right:5px}
 .notice.err{background:var(--miss-soft);border-color:#f2c3c3;color:#8a1f1f}
 .btn{border:1px solid var(--line);background:var(--card);color:var(--text);padding:9px 14px;border-radius:12px;font-weight:700;font-size:14px}
 .btn.primary{background:var(--text);border-color:var(--text);color:#fff}
-.crows{margin-top:10px;display:flex;flex-direction:column;gap:8px}
-.crow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
-.crow.s-partial{border-color:var(--partial)}
-.crow .cdate{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:600}
-.crow .cdate small{color:var(--text2);font-weight:400;font-size:13px}
-.crow .cbtns{display:flex;gap:6px;margin-left:auto}
-.crow .cbtns .btn.on{background:var(--partial-soft);border-color:var(--partial)}
-.crow .cbtns .cdone{border-color:var(--done);color:var(--done)}
 .btn.danger{color:var(--miss);border-color:#f2c3c3}
 .btn.sm{padding:5px 10px;font-size:13px;border-radius:9px}
 .btn:disabled{opacity:.4;cursor:default}
@@ -304,7 +296,7 @@ async function connect(){
     if(HasAndroid && safe(()=>Android.getPref("childName"), "") !== kidName()){ safe(()=>Android.setPref("childName", kidName())); }
   }, onErr));
   S.unsubs.push(db.collection("days").onSnapshot(snap=>{
-    const m = {}; snap.docs.forEach(d=>{ m[d.id] = d.data(); }); Object.keys(S.pendingDays||{}).forEach(k=>{ m[k] = S.pendingDays[k]; }); S.days = m; mark("days", snap); render(); pushWidget(); if(S.role==="kid" && snap.metadata && !snap.metadata.fromCache) setTimeout(maybeReward, 200);
+    const m = {}; snap.docs.forEach(d=>{ m[d.id] = d.data(); }); Object.keys(S.pendingDays||{}).forEach(k=>{ m[k] = S.pendingDays[k]; }); S.days = m; mark("days", snap); render(); pushWidget();
   }, onErr));
   S.unsubs.push(db.doc("reading/main").onSnapshot(snap=>{
     S.readingCfg = snap.exists ? (snap.data()||{}) : {}; render();
@@ -379,7 +371,7 @@ function rangeStats(from, to){
 function dayDocForWrite(date){
   const cur = S.days[date] || {};
   const plan = date===today() || !Array.isArray(cur.plan) || !cur.plan.length ? planFor(date) : cur.plan;
-  return Object.assign({}, cur, {date, plan, checks: cur.checks || {}, reading: Array.isArray(cur.reading) ? cur.reading : [], mood: cur.mood || "", note: cur.note || "", updatedAt: new Date().toISOString()});
+  return {date, plan, checks: cur.checks || {}, reading: Array.isArray(cur.reading) ? cur.reading : [], mood: cur.mood || "", note: cur.note || "", updatedAt: new Date().toISOString()};
 }
 function saveDay(date, mutate){
   if(!S.db){ toast("저장 기능이 연결되지 않았어요."); return; }
@@ -399,112 +391,7 @@ function setCheck(date, id, s){
     if(s!=="done" && prev && prev.reason) doc.checks[id].reason = prev.reason;
     S.openReason = s==="done" ? null : id;
   });
-  if(date===today()) setTimeout(maybeReward, 50);
 }
-/* ---------- 이월: 지난날 끝내지 못한 '스스로 공부'는 다 할 때까지 오늘로 넘어옴 ---------- */
-const CARRY_DAYS = 14;
-function carriedItems(date){
-  date = date || today(); const out = []; const s0 = startDate();
-  for(let k=1; k<=CARRY_DAYS; k++){
-    const d = addDays(date, -k); if(d < s0) break;
-    const dis = (S.days[d] && S.days[d].carryDismissed) || {};
-    checkable(planFor(d)).forEach(i=>{
-      if(i.cat!=="study") return;               // 학원·수업·독서는 이월하지 않음
-      if(dis[i.id]) return;                     // 밀린 일 탭에서 삭제한 항목
-      const st = statusOf(d, i);
-      if(st==="done" || st==="future") return;
-      out.push({date:d, item:i, st, c: (S.days[d]&&S.days[d].checks||{})[i.id]});
-    });
-  }
-  return out.sort((a,b)=> a.date.localeCompare(b.date) || toMin(a.item.start)-toMin(b.item.start));
-}
-function setCarry(origDate, id, s){
-  saveDay(origDate, doc=>{
-    const prev = doc.checks[id];
-    if(prev && prev.late && prev.s===s && prev.doneOn===today()){   // 같은 버튼 다시 → 되돌리기
-      if(prev.prev) doc.checks[id] = prev.prev; else delete doc.checks[id]; return;
-    }
-    const keep = prev ? (prev.late && prev.prev ? prev.prev : {s:prev.s, at:prev.at, reason:prev.reason||null}) : null;
-    doc.checks[id] = {s, at:new Date().toISOString(), late:true, doneOn: today(), prev: keep};
-  });
-  setTimeout(maybeReward, 50);
-}
-/* 밀린 일 삭제: 원래 날짜 문서에 carryDismissed 표시 (기록·통계는 그대로) */
-function dismissCarry(list){
-  if(needPin()){ toast("삭제하려면 보호자 잠금을 풀어 주세요"); return; }
-  if(!list.length) return;
-  const byDate = {}; list.forEach(x=>{ (byDate[x.date] = byDate[x.date] || []).push(x.item.id); });
-  const now = new Date().toISOString();
-  Object.keys(byDate).forEach(d=> saveDay(d, doc=>{ doc.carryDismissed = doc.carryDismissed || {}; byDate[d].forEach(id=>{ doc.carryDismissed[id] = now; }); }));
-  S.carryArm = null; toast(`밀린 일 ${list.length}개를 지웠어요`);
-}
-function carryGroups(){
-  const g = {}, order = [];
-  carriedItems(today()).forEach(x=>{ const k = x.item.title; if(!g[k]){ g[k] = []; order.push(k); } g[k].push(x); });
-  return order.map(k=>({title:k, list:g[k]}));
-}
-
-/* ---------- 오늘 다 하면 보상 (Family Link 보너스, 22시까지) ---------- */
-const REWARD_MIN = 30, REWARD_END = 22*60;
-function rewardMinutesAt(d){ const left = REWARD_END - (d.getHours()*60 + d.getMinutes()); return Math.max(0, Math.min(REWARD_MIN, Math.floor(left/5)*5)); }
-function rewardState(){
-  const t = today(); const items = checkable(planFor(t));
-  const allDone = items.length>0 && items.every(i=>statusOf(t,i)==="done");
-  return {allDone, eligible: allDone, reward: (S.days[t]||{}).reward || null};
-}
-function maybeReward(){
-  if(!S.db) return; const t = today(); const r = rewardState();
-  if(r.eligible && !r.reward){ const now = new Date(); saveDay(t, d=>{ d.reward = {at: now.toISOString(), minutes: rewardMinutesAt(now), given:false}; }); }
-  else if(!r.eligible && r.reward && !r.reward.given){ saveDay(t, d=>{ delete d.reward; }); }
-}
-function rewardCard(forParent){
-  const r = rewardState(); const t = today();
-  if(r.reward){
-    const m = r.reward.minutes, when = hm(r.reward.at);
-    if(forParent){
-      return `<div class="card" style="border:2px solid var(--done);background:var(--done-soft)"><h2>🎉 ${esc(KNga())} 오늘 할 일을 다 했어요 <span class="muted" style="font-size:14px;font-weight:400">${when}</span></h2>
-        ${m>0?`<p style="margin:0 0 10px;font-size:16px">Family Link에서 <b>보너스 ${m}분</b>을 주세요 (22:00까지).</p>`:`<p style="margin:0 0 10px">22시가 지나 끝내서 오늘 보너스는 없어요.</p>`}
-        ${r.reward.given?`<span class="st done">✅ ${hm(r.reward.givenAt)} 보너스 줬어요</span>`:(m>0?`<button class="btn primary" data-act="openFL">Family Link 열기</button> <button class="btn" data-act="rewardGiven">줬어요</button>`:"")}</div>`;
-    }
-    return `<div class="card" style="border:2px solid var(--done);background:var(--done-soft);text-align:center"><div style="font-size:40px">🎉</div>
-      <div class="big" style="font-family:Jua;font-size:24px">오늘 할 일 끝!</div>
-      ${m>0?`<p style="font-size:17px;margin:6px 0 0">보상 <b>${m}분</b> (22:00까지) ${r.reward.given?"– 보호자가 보너스를 줬어요 ✅":"– 보호자에게 알렸어요"}</p>`:`<p style="margin:6px 0 0">22시가 지나서 오늘 보상은 없어요. 내일은 조금 더 일찍!</p>`}</div>`;
-  }
-  if(forParent || !checkable(planFor(t)).length) return "";
-  const left = checkable(planFor(t)).filter(i=>statusOf(t,i)!=="done").length;
-  const m = rewardMinutesAt(new Date());
-  return m>0 ? `<div class="notice" style="text-align:center">🎁 오늘 할 일을 모두 <b>다 했어요</b>로 체크하면 <b>보상 ${m}분</b>! (남은 ${left}개)</div>` : "";
-}
-function carrySummary(){
-  const n = carriedItems(today()).length; if(!n) return "";
-  return `<div class="notice">📌 밀린 일 <b>${n}개</b>가 있어요. <a href="#carry">밀린 일 탭에서 보기·삭제</a></div>`;
-}
-function viewCarry(){
-  const groups = carryGroups(); const total = groups.reduce((a,g)=>a+g.list.length, 0);
-  const canDel = !needPin(); const arm = S.carryArm;
-  let h = `<div class="card"><h2>📌 밀린 일 ${total}개</h2><p class="t2" style="margin:0">최근 ${CARRY_DAYS}일 동안 끝내지 못한 ‘스스로 공부’예요. 다 했으면 체크하고, 이제 안 해도 되는 건 지워요.</p>
-    ${total && canDel ? `<div style="margin-top:10px;text-align:right">${arm==="*"
-      ?`<span class="t2" style="font-size:14px">정말 ${total}개 모두 지울까요?</span> <button class="btn sm" data-act="carryArm" data-k="">취소</button> <button class="btn sm danger" data-act="carryDelAll">모두 지우기</button>`
-      :`<button class="btn sm" data-act="carryArm" data-k="*">🗑 전체 삭제</button>`}</div>` : ""}
-    ${total && !canDel ? `<p class="t2" style="margin:8px 0 0;font-size:14px">🔒 삭제는 설정에서 보호자 잠금을 푼 뒤에 할 수 있어요.</p>` : ""}</div>`;
-  if(!total) return h + `<div class="card muted" style="text-align:center;font-size:17px">밀린 일이 없어요 👍</div>`;
-  groups.forEach((g, gi)=>{
-    h += `<div class="card"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0;flex:1">${esc(g.title)} <span class="muted" style="font-size:14px;font-weight:400">${g.list.length}개</span></h2>
-      ${canDel ? (arm===String(gi)
-        ?`<button class="btn sm" data-act="carryArm" data-k="">취소</button> <button class="btn sm danger" data-act="carryDelGroup" data-g="${gi}">${g.list.length}개 지우기</button>`
-        :`<button class="btn sm" data-act="carryArm" data-k="${gi}">🗑 ${g.list.length>1?"한번에 삭제":"삭제"}</button>`) : ""}</div>
-      <div class="crows">${g.list.map(x=>{ const pOn = x.c&&x.c.late&&x.c.s==="partial"&&x.c.doneOn===today();
-        return `<div class="crow ${x.st==="partial"?"s-partial":""}">
-        <div class="cdate">${md(x.date)} <small>${DAYS[wdIdx(x.date)]}</small><span class="badge late">${x.st==="partial"?"조금 했어요":x.st==="miss"?"못 했어요":"안 했어요"}</span></div>
-        <div class="cbtns">
-          <button class="btn sm cdone" data-act="carry" data-date="${x.date}" data-id="${esc(x.item.id)}" data-s="done">✅ 다 했어요</button>
-          <button class="btn sm ${pOn?"on":""}" data-act="carry" data-date="${x.date}" data-id="${esc(x.item.id)}" data-s="partial">🔶 조금</button>
-          ${canDel?`<button class="btn sm danger" data-act="carryDelOne" data-date="${x.date}" data-id="${esc(x.item.id)}" aria-label="지우기">🗑</button>`:""}
-        </div></div>`; }).join("")}</div></div>`;
-  });
-  return h;
-}
-
 function setReason(date, id, r){
   saveDay(date, doc=>{ const c = doc.checks[id]; if(!c) return; if(c.reason===r) delete c.reason; else c.reason = r; });
 }
@@ -658,7 +545,6 @@ function saveSeries(list){
 /* ===================== UI: shell ===================== */
 const VIEWS = [
   {id:"today",  icon:"🙋", label:"오늘 할 일", locked:false},
-  {id:"carry",  icon:"📌", label:"밀린 일", locked:false},
   {id:"books",  icon:"📚", label:"독서", locked:false},
   {id:"review", icon:"💬", label:"주간 리뷰", locked:false},
   {id:"parent", icon:"👀", label:"현황 관리", locked:true},
@@ -704,7 +590,7 @@ function render(){
   if(S.setup){ main.innerHTML = viewSetup(); return; }
   if(v.locked && needPin()){ main.innerHTML = viewPin(); return; }
   if(!S.scheduleLoaded && !S.error){ main.innerHTML = `<div class="card muted">불러오는 중…</div>`; return; }
-  const fn = {settings:viewSettings, today:viewToday, carry:viewCarry, books:viewBooks, review:viewReview, parent:viewParent, stats:viewStats, edit:viewEdit}[v.id];
+  const fn = {settings:viewSettings, today:viewToday, books:viewBooks, review:viewReview, parent:viewParent, stats:viewStats, edit:viewEdit}[v.id];
   main.innerHTML = fn();
 }
 
@@ -736,7 +622,6 @@ function viewToday(){
     <div class="daynav"><button class="btn" data-act="kidPrev" aria-label="이전 날">◀</button>
     <button class="btn" data-act="kidToday" ${isToday?"disabled":""}>오늘</button>
     <button class="btn" data-act="kidNext" aria-label="다음 날" ${date>=t?"disabled":""}>▶</button></div></div>`;
-  if(isToday){ h += rewardCard(false); }
   h += `<div class="timeline">`;
   plan.forEach(i=>{
     const c = doc.checks && doc.checks[i.id];
@@ -810,7 +695,6 @@ function viewParent(){
     <div class="kpi"><div class="lbl">이번 주 달성률</div><div class="val">${pct(wk.agg.rate)}</div><div class="sub">월~오늘 할 일 ${wk.agg.total}개 기준 · 연속 80%↑ ${wk.streak}일</div></div>
     <div class="kpi"><div class="lbl">마지막 체크</div><div class="val" style="font-size:22px">${last?esc(hm(last.at)):"–"}</div><div class="sub">${last?esc((last.date===t?"오늘":md(last.date))+" · "+last.title):"아직 기록 없음"}</div></div>
   </div>`;
-  h += rewardCard(true) + carrySummary();
   h += `<div class="row"><div class="card"><h2>지금 할 일</h2>
     <p style="font-size:17px;margin:0 0 6px">${nowItem?`<b>${esc(nowItem.title)}</b> 시간이에요 <span class="muted">(${nowItem.start}~${nowItem.end})</span>`:"지금은 일정 사이 시간이에요."}</p>
     <p class="t2" style="margin:0">${nextItem?`다음: ${esc(nextItem.start)} ${esc(nextItem.title)}`:"오늘 남은 일정이 없어요."}</p>
@@ -1005,13 +889,6 @@ document.addEventListener("click", e=>{
   switch(a){
     case "lock": if(S.role==="parent") break; S.unlocked=false; store("hs_unlocked",null); try{sessionStorage.removeItem("hs_unlocked");}catch(_){} location.hash="#today"; render(); break;
     case "check": setCheck(S.kidDate, b.dataset.id, b.dataset.s); break;
-    case "carry": setCarry(b.dataset.date, b.dataset.id, b.dataset.s); break;
-    case "carryArm": S.carryArm = b.dataset.k || null; render(); break;
-    case "carryDelAll": dismissCarry(carriedItems(today())); break;
-    case "carryDelGroup": { const g = carryGroups()[+b.dataset.g]; if(g) dismissCarry(g.list); break; }
-    case "carryDelOne": dismissCarry(carriedItems(today()).filter(x=>x.date===b.dataset.date && x.item.id===b.dataset.id)); break;
-    case "openFL": if(HasAndroid && window.Android.openFamilyLink) safe(()=>Android.openFamilyLink()); else toast("휴대폰의 Family Link 앱을 열어 보너스 시간을 주세요"); break;
-    case "rewardGiven": saveDay(today(), d=>{ if(d.reward){ d.reward.given = true; d.reward.givenAt = new Date().toISOString(); } }); toast("보너스 준 것으로 표시했어요"); break;
     case "reason": setReason(S.kidDate, b.dataset.id, b.dataset.r); break;
     case "mood": saveDay(S.kidDate, d=>{ d.mood = d.mood===b.dataset.m ? "" : b.dataset.m; }); break;
     case "saveNote": { const k="note:"+S.kidDate; const v = S.drafts[k]!=null?S.drafts[k]:((S.days[S.kidDate]||{}).note||""); delete S.drafts[k]; saveDay(S.kidDate, d=>{ d.note = v.trim().slice(0,300); }); toast("한마디를 저장했어요 ✉️"); break; }
@@ -1368,8 +1245,7 @@ function notifyPanel(){
 function widgetStyle(){ const d = {mode:"list", theme:"light", hide:"0"}; const j = HasAndroid ? safe(()=>JSON.parse(Android.getWidgetStyle()||"{}"), {}) : {}; return Object.assign(d, j||{}); }
 function saveWidgetStyle(st){ if(!HasAndroid) return; safe(()=>Android.setWidgetStyle(st.mode, st.theme, st.hide==="1")); toast("위젯에 적용했어요"); render(); }
 let widgetTimer = null;
-function widgetPayload(){ const t = today(); const d = S.days[t] || {};
-  return JSON.stringify({sched: schedItems(), checksDate: t, checks: d.checks || {}, carryCount: carriedItems(t).length, reward: d.reward || null}); }
+function widgetPayload(){ const t = today(); const d = S.days[t] || {}; return JSON.stringify({sched: schedItems(), checksDate: t, checks: d.checks || {}}); }
 function pushWidgetNow(){ if(!HasAndroid || !S.scheduleLoaded) return; safe(()=>Android.pushWidgetData(widgetPayload())); }
 function pushWidget(){ clearTimeout(widgetTimer); widgetTimer = setTimeout(pushWidgetNow, 800); }
 function widgetPanel(){

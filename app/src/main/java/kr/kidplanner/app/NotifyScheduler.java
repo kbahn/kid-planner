@@ -258,51 +258,6 @@ final class NotifyScheduler {
         }
     }
 
-    /** 보호자 폰: 아이가 오늘 할 일을 다 하면 한 번 알림 (Family Link 보너스 안내). */
-    static void checkReward(Context c) {
-        SharedPreferences p = WidgetData.prefs(c);
-        if (!isParent(p)) return;
-        JSONObject m = WidgetData.loadModel(c);
-        if (m == null) return;
-        String date = m.optString("checksDate");
-        JSONObject r = m.optJSONObject("reward");
-        if (r == null || r.optBoolean("given", false) || !WidgetData.today().equals(date)) return;
-        String key = "reward_notified_" + date;
-        if (p.getBoolean(key, false)) return;
-        p.edit().putBoolean(key, true).apply();
-        ensureChannel(c);
-        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null) return;
-        int min = r.optInt("minutes", 0);
-        String kid = p.getString("childName", "");
-        String head = (kid.isEmpty() ? "아이가" : kid + "가") + " 오늘 할 일을 다 했어요";
-        String body = min > 0 ? "Family Link에서 보너스 " + min + "분을 주세요 (22:00까지). 누르면 앱이 열리고 'Family Link 열기' 버튼이 있어요."
-                : "22시가 지나서 오늘 보너스는 없어요.";
-        Intent fl = new Intent(c, MainActivity.class);
-        fl.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        PendingIntent pi = PendingIntent.getActivity(c, 2, fl, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new Notification.Builder(c, CHANNEL)
-                .setSmallIcon(R.drawable.ic_notify)
-                .setColor(0xFF1BAF7A)
-                .setContentTitle(head)
-                .setContentText(body)
-                .setStyle(new Notification.BigTextStyle().bigText(body))
-                .setAutoCancel(true)
-                .setContentIntent(pi)
-                .build();
-        nm.notify(("reward" + date).hashCode(), n);
-    }
-
-    static final String FAMILY_LINK_PKG = "com.google.android.apps.kids.familylink";
-
-    /** Family Link 실행 인텐트 (설치 여부 조회 없이 바로 실행 – 옛 안드로이드 호환을 위해 <queries> 미사용) */
-    static Intent familyLinkIntent(Context c) {
-        Intent i = new Intent(Intent.ACTION_MAIN);
-        i.addCategory(Intent.CATEGORY_LAUNCHER);
-        i.setPackage(FAMILY_LINK_PKG);
-        return i;
-    }
-
     static void test(Context c) {
         ensureChannel(c);
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);

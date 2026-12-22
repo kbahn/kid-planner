@@ -187,8 +187,7 @@ public class TodayWidget extends AppWidgetProvider {
             int total = tasks.size();
             int pct = total == 0 ? 0 : Math.round((done + partial * 0.5f) * 100f / total);
             v.setTextViewText(R.id.w_pct, total == 0 ? "–" : pct + "%");
-            int carryN = WidgetData.today().equals(m.optString("checksDate")) ? m.optInt("carryCount", 0) : 0;
-            v.setTextViewText(R.id.w_count, (total == 0 ? "오늘 할 일 없음" : total + "개 중 " + done + "개 완료") + (carryN > 0 ? " · 밀린 일 " + carryN : ""));
+            v.setTextViewText(R.id.w_count, total == 0 ? "오늘 할 일 없음" : total + "개 중 " + done + "개 완료");
             v.setProgressBar(R.id.w_progress, 100, pct, false);
 
             // 지금 / 다음 할 일 (체크할 일을 먼저, 없으면 생활 일정)
@@ -223,13 +222,6 @@ public class TodayWidget extends AppWidgetProvider {
                 if (!list && miss > 0) title += " · 못 함 " + miss + "개";
             } else if (!list) {
                 label += "  ·  남은 할 일 " + open + "개";
-            }
-            JSONObject rw = m.optJSONObject("reward");
-            if (rw != null) {
-                int rmin = rw.optInt("minutes", 0);
-                label = "오늘 할 일 끝!";
-                title = rmin > 0 ? "보상 " + rmin + "분 (22:00까지)" + (rw.optBoolean("given", false) ? " · 받음" : "") : "22시가 지나 오늘 보상은 없어요";
-                time = "";
             }
             v.setTextViewText(R.id.w_next_label, label);
             v.setTextViewText(R.id.w_next_title, title);
@@ -281,9 +273,6 @@ public class TodayWidget extends AppWidgetProvider {
             case "none":
                 bg = dark ? R.drawable.w_chip_red_dark : R.drawable.w_chip_red_light;
                 color = dark ? 0xFFF7C1C1 : 0xFFA32D2D; sym = "!"; break;
-            case "carry":
-                bg = dark ? R.drawable.w_chip_amber_dark : R.drawable.w_chip_amber_light;
-                color = dark ? 0xFFFAC775 : 0xFF854F0B; sym = "↻"; break;
             default:
                 if (anytime) {
                     bg = dark ? R.drawable.w_chip_amber_dark : R.drawable.w_chip_amber_light;
