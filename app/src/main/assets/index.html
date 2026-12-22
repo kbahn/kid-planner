@@ -571,7 +571,7 @@ function readingForm(date, item){
       <select data-act-change="rdVol" data-key="${key}">${Array.from({length:s.volumes},(_,k)=>k+1).map(v=>`<option value="${v}" ${v===vol?"selected":""}>${v}권</option>`).join("")}</select>
       <span class="t2">${p.done?"(이미 다 읽은 권이에요)":p.page?`지난번 ${p.page}쪽까지`:"처음 읽어요"}</span></div>
     <div class="rrow" style="margin-top:8px">오늘 <input type="number" min="1" max="2000" inputmode="numeric" data-draft="${key}:to" value="${esc(S.drafts[key+":to"]||"")}" placeholder="${(p.page||0)+10}"> 쪽까지 읽었어요
-      <label class="done-chk"><input type="checkbox" data-draft-chk="${key}:done" ${S.drafts[key+":done"]?"checked":""}> 이 권 끝까지 다 읽었어요! <span class="coin">${COIN}${BOOK_COIN}</span></label>
+      <label class="done-chk"><input type="checkbox" data-draft-chk="${key}:done" ${S.drafts[key+":done"]?"checked":""}> 이 권 끝까지 다 읽었어요! <span class="coin">${COIN}${BOOK_COIN}코인</span></label>
       <button class="btn primary" data-act="rdSave" data-id="${esc(item.id)}" data-sid="${esc(s.id)}" data-vol="${vol}">독서 기록 저장</button></div>
     ${todayLogs.length?`<div class="rlog">${todayLogs.map(r=>{ const sx = ss.find(x=>x.id===r.sid); return `✔ ${esc(sx?sx.title:"책")} ${r.vol}권 ${r.from}~${r.to}쪽 (${r.pages}쪽)${r.done?" · 완독 🎉":""} <button class="btn sm" data-act="rdEdit" data-date="${date}" data-ix="${r.ix}">수정</button> <button class="btn sm" data-act="rdDel" data-date="${date}" data-ix="${r.ix}">지우기</button>`; }).join("<br>")}</div>`:""}
   </div>`;
@@ -623,7 +623,8 @@ function rdEditForm(ss, canParent){
 function viewBooks(){
   const ss = series(); const t = today(); const canParent = !needPin();
   const wk = readStats(monday(t), t); const all = readStats("0000-00-00", t);
-  let h = `<div class="kpis">
+  let h = `<div class="coinbar"><div class="cb-main" style="font-size:22px">${COIN}한 권 끝내면 ${BOOK_COIN}코인</div><div class="cb-sub">독서 기록에서 ‘이 권 끝까지 다 읽었어요!’를 체크해요</div></div>
+  <div class="kpis">
     <div class="kpi"><div class="lbl">이번 주 읽은 쪽수</div><div class="val">${wk.pages}<span style="font-size:16px">쪽</span></div><div class="sub">읽은 날 ${wk.days}일</div></div>
     <div class="kpi"><div class="lbl">지금까지 읽은 쪽수</div><div class="val">${all.pages}<span style="font-size:16px">쪽</span></div><div class="sub">읽은 날 ${all.days}일</div></div>
     ${ss.map(s=>{ const p = progress(s.id); const fin = Object.values(p).filter(v=>v.done).length; return `<div class="kpi"><div class="lbl">${esc(s.title)} 완독</div><div class="val">${fin}<span class="muted" style="font-size:18px"> / ${s.volumes}권</span></div><div class="sub">지금 ${currentVol(s)}권 읽는 중</div></div>`; }).join("")}
@@ -771,7 +772,7 @@ function viewToday(){
     }
     h += `<div class="item ${s?"s-"+s:""} ${now&&!s?"now":""}">
       <div class="time">${anyT(i)?"언제든<small>오늘 안에</small>":`${esc(i.start)}<small>~ ${esc(i.end)}</small>`}</div>
-      <div><div class="title">${esc(i.title)} <span class="badge ${i.cat}">${CAT[i.cat]}</span>
+      <div><div class="title">${esc(i.title)} <span class="badge ${i.cat}">${CAT[i.cat]}</span>${i.cat==="reading"?` <span class="coin">${COIN}한 권 끝내면 ${BOOK_COIN}코인</span>`:""}
         ${now&&!s?'<span class="badge now">지금 할 일</span>':""}${past&&!s?'<span class="badge late">아직 체크 안 했어요</span>':""}</div>
         <div class="choices">
           ${["done","partial","miss"].map(k=>`<button class="choice ${k} ${s===k?"on":""}" data-act="check" data-id="${esc(i.id)}" data-s="${k}"><span class="e">${k==="done"?"✅":k==="partial"?"🔶":"❌"}</span>${k==="done"?"다 했어요":k==="partial"?"조금 했어요":"못 했어요"}${k==="done"&&coinOf(i)?`<span class="cv">${COIN}${coinOf(i)}</span>`:""}</button>`).join("")}
@@ -788,7 +789,7 @@ function viewToday(){
     <div class="moods">${MOODS.map(m=>`<button class="mood ${doc.mood===m?"on":""}" data-act="mood" data-m="${m}">${m}</button>`).join("")}</div>
     <h3>오늘의 한마디 (보호자에게 보여요) <span class="coin ${moodDone(date)?"got":""}">${COIN}${moodDone(date)?"+":""}${MOOD_COIN}</span></h3>
     <textarea data-draft="note:${date}" placeholder="예) 수학 숙제가 어려웠어요 / 영어 단어 다 외웠어요!">${esc(noteVal)}</textarea>
-    <div style="margin-top:8px;text-align:right"><button class="btn primary" data-act="saveNote">한마디 저장 <span class="cv" style="display:inline-flex;align-items:center;gap:3px;margin-left:6px;padding:1px 8px;border-radius:999px;background:#ffd84d;color:#4a3500;font-size:13px">${COIN}${MOOD_COIN}</span></button></div></div>`;
+    <div style="margin-top:8px;text-align:right"><button class="btn primary" data-act="saveNote">한마디 저장 <span class="cv" style="display:inline-flex;align-items:center;gap:3px;margin-left:6px;padding:1px 8px;border-radius:999px;background:#ffd84d;color:#4a3500;font-size:13px">${COIN}${MOOD_COIN}코인</span></button></div></div>`;
   return h;
 }
 
